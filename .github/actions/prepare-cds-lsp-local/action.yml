@@ -34,10 +34,7 @@ runs:
 
     - shell: bash
       if: env.will_prepare == 'true'
-      run: |
-        git config --global url."https://${GH_PAT}:x-oauth-basic@github.tools.sap/".insteadOf "https://github.tools.sap/"
-      env:
-        GH_PAT: ${{ inputs.gh_pat }}
+      run: TODO
 
     - uses: actions/setup-node@v4
       if: env.will_prepare == 'true'
@@ -47,7 +44,7 @@ runs:
     - shell: bash
       if: env.will_prepare == 'true'
       run: |
-        git clone -b "${cds_lsp_branch}" https://github.tools.sap/cap/cds-lsp.git ../cds-lsp
+        TODO
         cd ../cds-lsp
         rm -f .npmrc
         npm i --no-package-lock
