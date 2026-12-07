@@ -87,20 +87,3 @@ To generate the Java source for the user settings from the JSON schema, run:
 ```bash
 node src/js/usersettings/patchUserSettingsJavaSrc.js
 ```
-
-
-### Building and Testing with cds-lsp from git Branch
-
-To build and test the plugin with a version of `@sap/cds-lsp` from a git branch, create and push a branch of this repo, changing `lsp/package.json` to read:
-
-```json
-{
-  "dependencies": {
-    "@sap/cds-lsp": "file:../../cds-lsp/cds-lsp-[CDS_LSP_VERSION].tgz"
-  },
-  "cds-lsp-branch": "[CDS_LSP_BRANCH]"
-}
-```
-(insert the appropriate version and branch names).
-
-You can then use the Build and Test action in the plugin repository to build and test the plugin with this version of `@sap/cds-lsp`.
