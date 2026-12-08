@@ -31,7 +31,6 @@ jobs:
           name: marketplace-distribution
           path: build/distributions/cds-intellij.zip
           if-no-files-found: error
-          retention-days: 1
 
   publish-jb:
     needs: build

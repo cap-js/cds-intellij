@@ -61,7 +61,7 @@ ${t}${t}};`;
 const getEnumValuesBody = `
 ${t}${t}return switch (settingKey) {
 ${settings.filter(s => s.enumValues).map(s =>
-    `${t}${t}${t}case ${javaString(s.key)} -> new String[]{${s.enumValues.map(javaString).join(', ')}};`
+    `${t}${t}${t}case ${javaString(s.key)} -> new String[]{${s.enumValues.map(value => javaString(String(value))).join(', ')}};`
 ).join('\n')}
 ${t}${t}${t}default -> null;
 ${t}${t}};`;

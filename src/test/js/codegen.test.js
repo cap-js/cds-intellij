@@ -30,13 +30,18 @@ describe('Java settings generation', () => {
         const value = '"; injected(); \\u0022\n$& $\' \\tools';
         const description = '<img src="file:///tmp/private"> & `code`';
         write('lsp/node_modules/@sap/cds-lsp/schemas/user-settings.json', JSON.stringify({
-            properties: { [key]: { type: 'string', default: value, enum: [value], markdownDescription: description } },
+            properties: {
+                [key]: { type: 'string', default: value, enum: [value], markdownDescription: description },
+                'cds.numeric': { type: 'integer', default: 0, enum: [0, 1] },
+                'cds.boolean': { type: 'boolean', default: false, enum: [false, true] },
+            },
         }));
         const file = write('src/main/java/com/sap/cap/cds/intellij/usersettings/CdsUserSettings.java', `
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.Collections;
 import java.util.Base64;
+import java.util.Arrays;
 public class CdsUserSettings {
     private static final Map<String, Object> DEFAULTS;
     static {
@@ -54,6 +59,8 @@ public class CdsUserSettings {
         return null;
     }
     public static void main(String[] args) {
+        if (!Arrays.equals(getEnumValues("cds.numeric"), new String[]{"0", "1"})) throw new AssertionError("numeric enum");
+        if (!Arrays.equals(getEnumValues("cds.boolean"), new String[]{"false", "true"})) throw new AssertionError("boolean enum");
         System.out.print(Base64.getEncoder().encodeToString(DEFAULTS.get("cds.test").toString().getBytes(java.nio.charset.StandardCharsets.UTF_8)));
     }
 }
@@ -68,14 +75,18 @@ public class CdsUserSettings {
     });
 
     it('rejects schema option names that are not Java identifiers before writing source', () => {
-        write('lsp/node_modules/@sap/cds-lsp/schemas/cds-prettier.json', JSON.stringify({
-            properties: { 'valid; injected': { type: 'boolean', default: true, label: 'Test', sample: '' } },
-        }));
         write('src/templates/java/com/sap/cap/cds/intellij/codestyle/CdsCodeStyleSettings.java',
             'public class CdsCodeStyleSettings extends CdsCodeStyleSettingsBase {\n}\n');
-        const result = execute(join(directory, 'src/js/codestyle/patchJavaSrc.js'));
-        assert.notEqual(result.status, 0);
-        assert.match(result.stderr, /identifier/i);
+        const target = write('src/main/java/com/sap/cap/cds/intellij/codestyle/CdsCodeStyleSettings.java', 'unchanged');
+        for (const name of ['valid; injected', 'class', 'null', '_']) {
+            write('lsp/node_modules/@sap/cds-lsp/schemas/cds-prettier.json', JSON.stringify({
+                properties: { [name]: { type: 'boolean', default: true, label: 'Test', sample: '' } },
+            }));
+            const result = execute(join(directory, 'src/js/codestyle/patchJavaSrc.js'));
+            assert.notEqual(result.status, 0);
+            assert.match(result.stderr, /identifier/i);
+            assert.equal(readFileSync(target, 'utf8'), 'unchanged');
+        }
     });
 
     it('preserves text block delimiters and replacement tokens in formatting samples', () => {
