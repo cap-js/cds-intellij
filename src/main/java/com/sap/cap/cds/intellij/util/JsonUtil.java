@@ -4,6 +4,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
+import com.google.gson.JsonSyntaxException;
 import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.json.JSONException;
@@ -16,6 +17,7 @@ import java.util.stream.Stream;
 public class JsonUtil {
 
     private static final Gson GSON_FOR_SETTINGS = new Gson();
+    private static final int MAX_SETTINGS_DEPTH = 64;
 
     public static Object getPropertyAtPath(String json, String[] path) {
         JSONObject jsonObject = toJSONObject(json);
@@ -82,9 +84,21 @@ public class JsonUtil {
     }
 
     public static @NotNull Map<String, Object> flatten(@NotNull JsonObject jsonObject) {
+        checkSettingsDepth(jsonObject, 0);
         Map<String, Object> flatMap = new HashMap<>();
         flattenRecursively(jsonObject, "", flatMap);
         return flatMap;
+    }
+
+    private static void checkSettingsDepth(@NotNull JsonElement value, int depth) {
+        if (depth > MAX_SETTINGS_DEPTH) {
+            throw new JsonSyntaxException("Settings JSON exceeds the maximum nesting depth of " + MAX_SETTINGS_DEPTH);
+        }
+        if (value.isJsonObject()) {
+            value.getAsJsonObject().entrySet().forEach(entry -> checkSettingsDepth(entry.getValue(), depth + 1));
+        } else if (value.isJsonArray()) {
+            value.getAsJsonArray().forEach(item -> checkSettingsDepth(item, depth + 1));
+        }
     }
 
     private static void flattenRecursively(@NotNull JsonObject json, @NotNull String prefix, @NotNull Map<String, Object> result) {

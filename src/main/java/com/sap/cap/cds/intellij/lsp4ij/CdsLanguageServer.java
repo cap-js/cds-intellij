@@ -1,6 +1,7 @@
 package com.sap.cap.cds.intellij.lsp4ij;
 
 import com.intellij.execution.configurations.GeneralCommandLine;
+import com.intellij.ide.impl.TrustedProjects;
 import com.intellij.openapi.project.Project;
 import com.intellij.openapi.vfs.VirtualFile;
 import com.redhat.devtools.lsp4ij.LanguageServerManager;
@@ -24,11 +25,13 @@ public class CdsLanguageServer extends OSProcessStreamConnectionProvider {
     public CdsLanguageServer(@NotNull Project project, Supplier<GeneralCommandLine> commandLineSupplier) {
         this.project = project;
         this.commandLineSupplier = commandLineSupplier;
-        super.setCommandLine(commandLineSupplier.get());
     }
 
     @Override
     public void start() throws CannotStartProcessException {
+        if (!TrustedProjects.isTrusted(project)) {
+            throw new CannotStartProcessException("Trust this project before starting the CDS language server.");
+        }
         GeneralCommandLine commandLine = commandLineSupplier.get();
         if (commandLine.getExePath().isBlank()) {
             throw new CannotStartProcessException("No suitable Node.js interpreter found for the CDS language server. Please set its full path at File > Settings > Languages & Frameworks > CDS.");
