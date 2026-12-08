@@ -1,10 +1,11 @@
 #!/usr/bin/env node
 
-const path = require('path');
+const path = require('node:path');
 const { readFileSync, writeFileSync } = require('node:fs');
 const assert = require('node:assert');
 
 const { capitalizeFirstLetter, removeMarkdownFormatting, toScreamingSnakeCase } = require('../util/string');
+const { javaString, javaIdentifier, javaPrimitive, javaTextBlock } = require('../util/java');
 
 const schemaPath = path.resolve(__dirname, '../../../lsp/node_modules/@sap/cds-lsp/schemas/cds-prettier.json');
 const schema = require(schemaPath);
@@ -21,16 +22,16 @@ function getGroup(label) {
 }
 
 function getEnumName(name) {
-  return capitalizeFirstLetter(name);
+  return javaIdentifier(capitalizeFirstLetter(name));
 }
 
 function getEnumValueName(value) {
-  return toScreamingSnakeCase(value);
+  return javaIdentifier(toScreamingSnakeCase(value));
 }
 
 function getEnumDef(attribs) {
   const name = getEnumName(attribs.name);
-  const values = attribs.values.map((value, id) => `${t}${t}${getEnumValueName(value)}(${id}, "${value}")`).join(',\n');
+  const values = attribs.values.map((value, id) => `${t}${t}${getEnumValueName(value)}(${id}, ${javaString(value)})`).join(',\n');
   return `
 ${t}public enum ${name} implements Enum {
 ${values};
@@ -84,6 +85,7 @@ const categoryGroups = [
 const options = Object.entries(optsFromSchema)
     .sort(([name1], [name2]) => name1.localeCompare(name2))
     .map(([name, attribs]) => {
+      javaIdentifier(name);
       const type = attribs.type === 'boolean'
           ? 'BOOLEAN'
           : attribs.enum
@@ -117,7 +119,7 @@ const options = Object.entries(optsFromSchema)
 
       const defaultValue = attribs.enum
           ? `${getEnumName(name)}.${getEnumValueName(attribs.default)}.getId()`
-          : attribs.default;
+          : javaPrimitive(attribs.default);
 
       return {
         name,
@@ -141,20 +143,20 @@ const classBody = `
 ${t}// Generated code - do not edit manually
 
 ${t}public static final String SAMPLE_SRC = """
-${n = `${t}public static final String SAMPLE_SRC = `.length, sample.replace(/^/gm, ' '.repeat(n))}
+${javaTextBlock(sample).replace(/^/gm, ' '.repeat(`${t}public static final String SAMPLE_SRC = `.length))}
                                             """;
 
 ${t}static {
 ${options.map(opt =>
-    `${t}${t}OPTIONS.put("${opt.name}", new CdsCodeStyleOption("${opt.name}", ${opt.type}, ${opt.default}, "${opt.label}", "${opt.group}", ${opt.category}, ` +
-    `${opt.parent ? `"${opt.parent}"` : 'null'}, List.of(${opt.children?.map(c => `"${c}"`).join(', ') ?? ''})` +
+    `${t}${t}OPTIONS.put(${javaString(opt.name)}, new CdsCodeStyleOption(${javaString(opt.name)}, ${opt.type}, ${opt.default}, ${javaString(opt.label)}, ${javaString(opt.group)}, ${opt.category}, ` +
+    `${opt.parent ? javaString(opt.parent) : 'null'}, List.of(${opt.children?.map(javaString).join(', ') ?? ''})` +
     `${
         opt.values ? ', ' + opt.values.map(v => `${getEnumName(opt.name)}.${getEnumValueName(v)}`).join(', ') : ''
     }));`
 ).join('\n')}
 
 ${Object.entries(categoryGroups).map(([category, groups]) =>
-    `${t}${t}CATEGORY_GROUPS.put(Category.${category}, Set.of(${[...groups].map(g => `"${g}"`).join(', ')}));`
+    `${t}${t}CATEGORY_GROUPS.put(Category.${category}, Set.of(${[...groups].map(javaString).join(', ')}));`
 ).join('\n')}
 ${t}}
 ${t}public CdsCodeStyleSettings(CodeStyleSettings settings) {
@@ -178,7 +180,7 @@ ${t}}
 
 const patchedSrc = src.replace(
     /(?<=public class CdsCodeStyleSettings extends CdsCodeStyleSettingsBase \{\n).*(?=^})/sm,
-    classBody
+    () => classBody
 );
 
 writeFileSync(tgtPath, patchedSrc, 'utf8');
