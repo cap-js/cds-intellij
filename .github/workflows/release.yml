@@ -32,10 +32,12 @@ jobs:
           echo "TODAY_DATE=$(date +%Y-%m-%d)" >> $GITHUB_OUTPUT
           echo "CHANGE_LOG=$(awk '/<change-notes>/ { a=1; gsub(/<change-notes>[ \t]*<!\[CDATA\[[ \t]*/, ""); } a==1 && /</ { a=2 } a==2 { if (/<\/change-notes>/) x=1; gsub(/^[ \t]+|\]\].*/, ""); gsub(/[\"\`]/, "\\&"); ORS=" "; print; if (x==1) exit }' src/main/resources/META-INF/plugin.xml)" >> $GITHUB_OUTPUT
 
-      - run: |
+      - env:
+          CHANGE_LOG: ${{ steps.setenv.outputs.CHANGE_LOG }}
+        run: |
           echo "${{ steps.setenv.outputs.RELEASE_TAG }}"
           echo "${{ steps.setenv.outputs.TODAY_DATE }}"
-          echo "${{ steps.setenv.outputs.CHANGE_LOG }}"
+          printf '%s\n' "$CHANGE_LOG"
 
       - uses: ncipollo/release-action@v1
         with:
