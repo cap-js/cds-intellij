@@ -21,6 +21,11 @@ if [[ -z "$FROM_VERSION" || -z "$TO_VERSION" ]]; then
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib.sh"
+FROM_VERSION="${FROM_VERSION#v}"
+TO_VERSION="${TO_VERSION#v}"
+requireVersion "$FROM_VERSION"
+requireVersion "$TO_VERSION"
 REPO_ROOT="$(cd "$SCRIPT_DIR/../../.." && pwd)"
 LOCAL_CHANGELOG="$REPO_ROOT/../cds-lsp/CHANGELOG.md"
 
@@ -32,7 +37,7 @@ else
   TEMP_DIR=$(mktemp -d)
   trap 'rm -rf "$TEMP_DIR"' EXIT
   
-  if npm pack "@sap/cds-lsp@$TO_VERSION" --pack-destination "$TEMP_DIR" --silent >/dev/null 2>&1; then
+  if npm pack "@sap/cds-lsp@$TO_VERSION" --ignore-scripts --pack-destination "$TEMP_DIR" --silent >/dev/null 2>&1; then
     tar -xzf "$TEMP_DIR"/*.tgz -C "$TEMP_DIR" 2>/dev/null
     if [[ -f "$TEMP_DIR/package/CHANGELOG.md" ]]; then
       CHANGELOG_CONTENT=$(cat "$TEMP_DIR/package/CHANGELOG.md")
@@ -124,6 +129,7 @@ declare -a added_items removed_items fixed_items
 while IFS= read -r line; do
   if [[ $line =~ ^##\ ([0-9]+\.[0-9]+\.[0-9]+) ]]; then
     version="${BASH_REMATCH[1]}"
+    requireVersion "$version"
 
     cmp_to=$(compare_versions "$version" "$TO_VERSION")
     cmp_from=$(compare_versions "$version" "$FROM_VERSION")

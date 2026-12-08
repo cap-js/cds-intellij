@@ -9,8 +9,14 @@ if [[ -z "$CHANGELOG" ]]; then
   exit 1
 fi
 
-awk -v changelog="$CHANGELOG" '
-  BEGIN { in_notes=0 }
+if [[ "$CHANGELOG" == *']]>'* ]]; then
+  printf '%s\n' 'Changelog contains a CDATA terminator' >&2
+  exit 1
+fi
+
+export CHANGELOG
+awk '
+  BEGIN { in_notes=0; changelog=ENVIRON["CHANGELOG"] }
   /<change-notes><!\[CDATA\[/ {
     print
     print changelog

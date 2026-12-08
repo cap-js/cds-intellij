@@ -37,22 +37,24 @@ jobs:
         working-directory: ${{ github.workspace }}
     steps:
       - name: Checkout
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           fetch-depth: 0
+          persist-credentials: false
       
       - name: Translate inputs
         id: translate
+        env:
+          LSP_INPUT: ${{ inputs.lsp_impact || 'auto' }}
+          PLUGIN_INPUT: ${{ inputs.plugin_impact || 'auto' }}
         run: |
-          LSP_INPUT="${{ inputs.lsp_impact || 'auto' }}"
-          PLUGIN_INPUT="${{ inputs.plugin_impact || 'auto' }}"
-          
           case "$LSP_INPUT" in
             auto) LSP_NUM="auto" ;;
             no-update) LSP_NUM=0 ;;
             patch) LSP_NUM=1 ;;
             minor) LSP_NUM=2 ;;
             major) LSP_NUM=3 ;;
+            *) exit 1 ;;
           esac
           
           case "$PLUGIN_INPUT" in
@@ -60,37 +62,50 @@ jobs:
             patch) PLUGIN_NUM=1 ;;
             minor) PLUGIN_NUM=2 ;;
             major) PLUGIN_NUM=3 ;;
+            *) exit 1 ;;
           esac
           
-          echo "lsp_impact=$LSP_NUM" >> $GITHUB_OUTPUT
-          echo "plugin_impact=$PLUGIN_NUM" >> $GITHUB_OUTPUT
+          printf 'lsp_impact=%s\nplugin_impact=%s\n' "$LSP_NUM" "$PLUGIN_NUM" >> "$GITHUB_OUTPUT"
       
       - name: Get current versions
         id: versions
-        run: bash -x src/sh/release/get-versions.sh "${{ steps.translate.outputs.lsp_impact }}"
+        env:
+          LSP_IMPACT: ${{ steps.translate.outputs.lsp_impact }}
+        run: src/sh/release/get-versions.sh "$LSP_IMPACT"
       
       - name: Calculate new version
         id: new_version
+        env:
+          CURRENT_VERSION: ${{ steps.versions.outputs.current_plugin }}
+          LSP_IMPACT: ${{ steps.versions.outputs.lsp_impact }}
+          PLUGIN_IMPACT: ${{ steps.translate.outputs.plugin_impact }}
+          LAST_TAG: ${{ steps.versions.outputs.last_tag }}
         run: |
-          bash -x src/sh/release/calculate-new-version.sh \
-            "${{ steps.versions.outputs.current_plugin }}" \
-            "${{ steps.versions.outputs.lsp_impact }}" \
-            "${{ steps.translate.outputs.plugin_impact }}" \
-            "${{ steps.versions.outputs.last_tag }}"
+          src/sh/release/calculate-new-version.sh "$CURRENT_VERSION" "$LSP_IMPACT" "$PLUGIN_IMPACT" "$LAST_TAG"
       
       - name: Generate changelog
         id: changelog
-        run: bash -x src/sh/release/generate-changelog.sh "${{ steps.versions.outputs.last_tag }}" HEAD "${{ steps.new_version.outputs.version }}" "${{ steps.versions.outputs.old_lsp }}" "${{ steps.versions.outputs.current_lsp }}" "${{ steps.versions.outputs.old_lsp4ij }}" "${{ steps.versions.outputs.current_lsp4ij }}"
+        env:
+          LAST_TAG: ${{ steps.versions.outputs.last_tag }}
+          NEW_VERSION: ${{ steps.new_version.outputs.version }}
+          OLD_LSP: ${{ steps.versions.outputs.old_lsp }}
+          CURRENT_LSP: ${{ steps.versions.outputs.current_lsp }}
+          OLD_LSP4IJ: ${{ steps.versions.outputs.old_lsp4ij }}
+          CURRENT_LSP4IJ: ${{ steps.versions.outputs.current_lsp4ij }}
+        run: |
+          src/sh/release/generate-changelog.sh "$LAST_TAG" HEAD "$NEW_VERSION" \
+            "$OLD_LSP" "$CURRENT_LSP" "$OLD_LSP4IJ" "$CURRENT_LSP4IJ"
       
       - name: Update files
         env:
           CHANGELOG: ${{ steps.changelog.outputs.changelog }}
+          NEW_VERSION: ${{ steps.new_version.outputs.version }}
         run: |
-          bash -x src/sh/release/update-gradle-version.sh "${{ steps.new_version.outputs.version }}"
-          bash -x src/sh/release/update-plugin-xml-changelog.sh "$CHANGELOG"
+          src/sh/release/update-gradle-version.sh "$NEW_VERSION"
+          src/sh/release/update-plugin-xml-changelog.sh "$CHANGELOG"
       
       - name: Create Pull Request
-        uses: peter-evans/create-pull-request@v8
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           draft: true

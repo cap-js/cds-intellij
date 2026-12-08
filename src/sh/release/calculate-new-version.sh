@@ -1,5 +1,6 @@
 #!/bin/bash
 set -eo pipefail
+source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 CURRENT_VERSION="${1}"
 LSP_IMPACT="${2:-0}"
@@ -11,6 +12,9 @@ if [[ -z "$CURRENT_VERSION" || -z "$LAST_TAG" ]]; then
   exit 1
 fi
 
+requireVersion "$CURRENT_VERSION"
+LAST_COMMIT=$(resolveRef "$LAST_TAG")
+
 # Accept numeric or auto
 if [[ "$LSP_IMPACT" =~ ^[0-3]$ ]]; then
   LSP_BUMP=$LSP_IMPACT
@@ -20,11 +24,11 @@ else
 fi
 
 if [[ "$PLUGIN_IMPACT" == "auto" ]]; then
-  if git log $LAST_TAG..HEAD --format="%B" | grep -q "BREAKING"; then
+  if git log "$LAST_COMMIT..HEAD" --format="%B" | grep -q "BREAKING"; then
     PLUGIN_BUMP=3
-  elif git log $LAST_TAG..HEAD --oneline | grep -qE "^[a-f0-9]+ [a-z]+(\(.+\))?!:"; then
+  elif git log "$LAST_COMMIT..HEAD" --oneline | grep -qE "^[a-f0-9]+ [a-z]+(\(.+\))?!:"; then
     PLUGIN_BUMP=3
-  elif git log $LAST_TAG..HEAD --oneline | grep -qE "^[a-f0-9]+ feat"; then
+  elif git log "$LAST_COMMIT..HEAD" --oneline | grep -qE "^[a-f0-9]+ feat"; then
     PLUGIN_BUMP=2
   else
     PLUGIN_BUMP=1

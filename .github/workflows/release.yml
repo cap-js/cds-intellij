@@ -16,9 +16,11 @@ jobs:
   release-build:
     runs-on: ubuntu-latest
     container:
-      image: ubuntu:22.04
+      image: ubuntu:22.04@sha256:b000e69a50ff940390233025e7a337fb8469b509e2334fa4d018ac30f3e18cdb
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/gradle-run
         with:
@@ -27,19 +29,23 @@ jobs:
             build
 
       - id: setenv
+        shell: bash
         run: |
-          echo RELEASE_TAG=$(awk '/pluginVersion/ { print $3 }' gradle.properties) >> $GITHUB_OUTPUT
-          echo "TODAY_DATE=$(date +%Y-%m-%d)" >> $GITHUB_OUTPUT
-          echo "CHANGE_LOG=$(awk '/<change-notes>/ { a=1; gsub(/<change-notes>[ \t]*<!\[CDATA\[[ \t]*/, ""); } a==1 && /</ { a=2 } a==2 { if (/<\/change-notes>/) x=1; gsub(/^[ \t]+|\]\].*/, ""); gsub(/[\"\`]/, "\\&"); ORS=" "; print; if (x==1) exit }' src/main/resources/META-INF/plugin.xml)" >> $GITHUB_OUTPUT
+          source src/sh/release/lib.sh
+          RELEASE_TAG=$(awk '/^pluginVersion[[:space:]]*=/ { print $3 }' gradle.properties)
+          requireVersion "$RELEASE_TAG"
+          printf 'RELEASE_TAG=%s\nTODAY_DATE=%s\n' "$RELEASE_TAG" "$(date +%Y-%m-%d)" >> "$GITHUB_OUTPUT"
+          CHANGE_LOG=$(awk '/<change-notes>/ { in_notes=1; next } /\]\]><\/change-notes>/ { exit } in_notes { print }' src/main/resources/META-INF/plugin.xml)
+          writeMultilineOutput CHANGE_LOG "$CHANGE_LOG"
 
       - env:
           CHANGE_LOG: ${{ steps.setenv.outputs.CHANGE_LOG }}
+          RELEASE_TAG: ${{ steps.setenv.outputs.RELEASE_TAG }}
+          TODAY_DATE: ${{ steps.setenv.outputs.TODAY_DATE }}
         run: |
-          echo "${{ steps.setenv.outputs.RELEASE_TAG }}"
-          echo "${{ steps.setenv.outputs.TODAY_DATE }}"
-          printf '%s\n' "$CHANGE_LOG"
+          printf '%s\n' "$RELEASE_TAG" "$TODAY_DATE" "$CHANGE_LOG"
 
-      - uses: ncipollo/release-action@v1
+      - uses: ncipollo/release-action@339a81892b84b4eeb0f6e744e4574d79d0d9b8dd
         with:
           tag: ${{ steps.setenv.outputs.RELEASE_TAG }}
           body: Build ${{ github.run_number }}<br>${{ steps.setenv.outputs.CHANGE_LOG }}
