@@ -10,11 +10,10 @@ runs:
   using: composite
 
   steps:
-    - name: Install fontconfig
-      # required for headless gradle
+    - name: Install system dependencies
       run: |
         apt-get -y update
-        apt-get -y install fontconfig
+        apt-get -y install fontconfig git openssl
       shell: bash
       env:
         DEBIAN_FRONTEND: noninteractive
