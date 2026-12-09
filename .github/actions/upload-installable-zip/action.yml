@@ -25,7 +25,7 @@ runs:
         unzip build/distributions/cds-intellij.zip -d extracted
 
     - name: Upload Extracted Files as Artifact
-      uses: actions/upload-artifact@v4
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
       with:
         name: cds-intellij
         path: extracted/

@@ -12,6 +12,7 @@ set -eo pipefail  # Removed -u to simplify array handling
 #   new-lsp4ij: Current lsp4ij version (optional)
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$SCRIPT_DIR/lib.sh"
 
 FROM_REF="${1:-}"
 TO_REF="${2:-HEAD}"
@@ -29,6 +30,14 @@ if [[ -z "$FROM_REF" ]]; then
     exit 1
   fi
 fi
+
+FROM_COMMIT=$(resolveRef "$FROM_REF")
+TO_COMMIT=$(resolveRef "$TO_REF")
+for version in "$OLD_LSP" "$NEW_LSP" "$OLD_LSP4IJ" "$NEW_LSP4IJ"; do
+  if [[ -n "$version" ]]; then
+    requireVersion "$version"
+  fi
+done
 
 # Categorize commits into user-facing changelog sections
 # Only three sections: Added (feat), Changed (improvements), Fixed (fix)
@@ -61,7 +70,7 @@ while IFS= read -r line; do
       # Note: cds-lsp and lsp4ij upgrades are handled separately
     esac
   fi
-done < <(git log --oneline --no-merges --format="%s" "$FROM_REF..$TO_REF")
+done < <(git log --oneline --no-merges --format="%s" "$FROM_COMMIT..$TO_COMMIT")
 
 # Generate HTML output - only show non-empty sections
 output=""
@@ -81,7 +90,7 @@ output_messages() {
     # Capitalize first letter
     clean_msg="$(echo "${clean_msg:0:1}" | tr '[:lower:]' '[:upper:]')${clean_msg:1}"
     
-    output+="    <li>$clean_msg</li>"$'\n'
+    output+="    <li>$(escapeHtml "$clean_msg")</li>"$'\n'
   done
 }
 
@@ -141,10 +150,6 @@ if [[ "$has_content" == "false" ]]; then
 fi
 
 # Add footer note
-output+="<p><em>For details see the <a href=\"https://github.com/cap-js/cds-intellij/compare/$FROM_REF...$TO_VERSION\">full changelog</a></em></p>"$'\n'
+output+="<p><em>For details see the <a href=\"https://github.com/cap-js/cds-intellij/compare/$(escapeHtml "$FROM_REF")...$(escapeHtml "$TO_VERSION")\">full changelog</a></em></p>"$'\n'
 
-{
-  echo "changelog<<EOF"
-  echo -n "$output"
-  echo "EOF"
-} >> "$GITHUB_OUTPUT"
+writeMultilineOutput changelog "$output"

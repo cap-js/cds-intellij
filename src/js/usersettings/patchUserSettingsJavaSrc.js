@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 
-const path = require('path');
+const path = require('node:path');
 const { readFileSync, writeFileSync } = require('node:fs');
+const { javaString, javaPrimitive, escapeHtml } = require('../util/java');
 
 const schemaPath = path.resolve(__dirname, '../../../lsp/node_modules/@sap/cds-lsp/schemas/user-settings.json');
 const schema = require(schemaPath);
@@ -12,10 +13,9 @@ const tgt = readFileSync(tgtPath, 'utf8');
 
 function getDefaultValue(config) {
   const type = config.type;
-  if (type === 'boolean') return config.default;
-  if (type === 'integer' || type === 'number') return config.default;
-  if (type === 'array') return `"${Array.isArray(config.default) ? config.default.join(',') : ''}"`;
-  return `"${(config.default || '').replace(/"/g, '\\"')}"`;
+  if (type === 'boolean' || type === 'integer' || type === 'number') return javaPrimitive(config.default);
+  if (type === 'array') return javaString(Array.isArray(config.default) ? config.default.join(',') : '');
+  return javaString(config.default || '');
 }
 
 const settings = Object.entries(settingsFromSchema)
@@ -32,11 +32,11 @@ const t = '    ';
 // Generate method bodies
 const staticInitializerBody = `
 ${t}${t}Map<String, Object> defaults = new LinkedHashMap<>();
-${settings.map(s => `${t}${t}defaults.put("${s.key}", ${s.defaultValue});`).join('\n')}
+${settings.map(s => `${t}${t}defaults.put(${javaString(s.key)}, ${s.defaultValue});`).join('\n')}
 ${t}${t}DEFAULTS = Collections.unmodifiableMap(defaults);`;
 
 function convertMarkdownToHtml(markdown) {
-  return markdown
+  return escapeHtml(markdown)
       .replace(/_([^_]+)_/g, '<i>$1</i>')
       .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
       .replace(/`([^`]+)`/g, '<code>$1</code>')
@@ -47,14 +47,13 @@ function convertMarkdownToHtml(markdown) {
 function formatJavaDescription(markdownDescription) {
   if (!markdownDescription) return 'null';
   const htmlContent = convertMarkdownToHtml(markdownDescription.replace(/\n+/, '\n'));
-  const escaped = htmlContent.replace(/"/g, '\\"');
-  return `"${escaped}"`;
+  return javaString(htmlContent);
 }
 
 const getDescriptionBody = `
 ${t}${t}return switch (settingKey) {
 ${settings.filter(s => s.markdownDescription).map(s =>
-    `${t}${t}${t}case "${s.key}" -> ${formatJavaDescription(s.markdownDescription)};`
+    `${t}${t}${t}case ${javaString(s.key)} -> ${formatJavaDescription(s.markdownDescription)};`
 ).join('\n')}
 ${t}${t}${t}default -> null;
 ${t}${t}};`;
@@ -62,7 +61,7 @@ ${t}${t}};`;
 const getEnumValuesBody = `
 ${t}${t}return switch (settingKey) {
 ${settings.filter(s => s.enumValues).map(s =>
-    `${t}${t}${t}case "${s.key}" -> new String[]{${s.enumValues.map(v => `"${v}"`).join(', ')}};`
+    `${t}${t}${t}case ${javaString(s.key)} -> new String[]{${s.enumValues.map(value => javaString(String(value))).join(', ')}};`
 ).join('\n')}
 ${t}${t}${t}default -> null;
 ${t}${t}};`;
@@ -73,7 +72,7 @@ ${t}${t}return getEnumValues(settingKey) != null;`;
 const getCategoryBody = `
 ${t}${t}return switch (settingKey) {
 ${settings.filter(s => s.category).map(s =>
-    `${t}${t}${t}case "${s.key}" -> "${s.category.replace(/"/g, '\\"')}";`
+    `${t}${t}${t}case ${javaString(s.key)} -> ${javaString(s.category)};`
 ).join('\n')}
 ${t}${t}${t}default -> null;
 ${t}${t}};`;
@@ -83,22 +82,22 @@ let patchedTgt = tgt;
 // Replace method bodies using simplified lookbehind patterns
 patchedTgt = patchedTgt.replace(
     /(?<=static\s*\{).*?(?=\n    })/sm,
-    staticInitializerBody
+    () => staticInitializerBody
 );
 
 patchedTgt = patchedTgt.replace(
     /(?<=\bgetDescription\s*\([^)]*\)\s*\{).*?(?=\n    })/sm,
-    getDescriptionBody
+    () => getDescriptionBody
 );
 
 patchedTgt = patchedTgt.replace(
     /(?<=\bgetEnumValues\s*\([^)]*\)\s*\{).*?(?=\n    })/sm,
-    getEnumValuesBody
+    () => getEnumValuesBody
 );
 
 patchedTgt = patchedTgt.replace(
     /(?<=\bhasEnumValues\s*\([^)]*\)\s*\{).*?(?=\n    })/sm,
-    hasEnumValuesBody
+    () => hasEnumValuesBody
 );
 
 // Remove getGroup method completely
@@ -109,7 +108,7 @@ patchedTgt = patchedTgt.replace(
 
 patchedTgt = patchedTgt.replace(
     /(?<=\bgetCategory\s*\([^)]*\)\s*\{).*?(?=\n    })/sm,
-    getCategoryBody
+    () => getCategoryBody
 );
 
 writeFileSync(tgtPath, patchedTgt, 'utf8');
